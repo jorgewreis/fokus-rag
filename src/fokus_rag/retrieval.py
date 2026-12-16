@@ -13,11 +13,33 @@ _STOPWORDS = frozenset(
     "se ao aos à às é são foi ser the of and to in is for on with".split()
 )
 
+_CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+_WORD = re.compile(r"[^\W_]+(?:_[^\W_]+)*")
+
+
+def _strip_accents(text: str) -> str:
+    normalized = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in normalized if not unicodedata.combining(c))
+
 
 def tokenize(text: str) -> list[str]:
-    normalized = unicodedata.normalize("NFKD", text.lower())
-    normalized = "".join(c for c in normalized if not unicodedata.combining(c))
-    return [t for t in re.findall(r"[a-z0-9_]+", normalized) if t not in _STOPWORDS]
+    """Termos normalizados (minúsculas, sem acento, sem stopwords).
+
+    Identificadores compostos são indexados inteiros e também pelas partes:
+    `getUserById` -> getuserbyid, get, user, by, id; `reject_company` -> reject_company, reject, company.
+    """
+    out: list[str] = []
+    for raw in _WORD.findall(text):
+        pieces = [p for part in raw.split("_") for p in _CAMEL_BOUNDARY.split(part) if p]
+        whole = _strip_accents(raw.lower())
+        if len(pieces) > 1:
+            if whole not in _STOPWORDS:
+                out.append(whole)
+        for piece in pieces:
+            term = _strip_accents(piece.lower())
+            if term and term not in _STOPWORDS:
+                out.append(term)
+    return out
 
 
 class BM25Index:
