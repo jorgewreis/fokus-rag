@@ -321,3 +321,12 @@ def test_camel_case_query_finds_identifier(tmp_path):
     (proj / "outro.md").write_text("Texto sobre jardinagem e flores.", encoding="utf-8")
     r = Workspace(proj).build().retrieve("reject company")
     assert r.chunks and r.chunks[0].doc_id == "svc.ts"
+
+
+def test_workspace_root_inside_git_subdirectory(tmp_path):
+    repo = tmp_path / "repo"
+    app = make_project(repo / "app")
+    (repo / "topo.md").write_text("arquivo da raiz do repositório", encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, env=GIT_ENV)
+    found = set(Workspace(app)._scan())
+    assert found == {"README.md"}

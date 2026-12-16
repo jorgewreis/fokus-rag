@@ -161,22 +161,18 @@ def _git_listed_files(root: Path) -> set[str] | None:
         )
         if out.returncode != 0:
             return None
-        toplevel = Path(top.stdout.strip()).resolve()
     except (OSError, subprocess.SubprocessError):
         return None
     listed: set[str] = set()
     for item in out.stdout.decode("utf-8", errors="surrogateescape").split("\0"):
         if not item:
             continue
-        p = toplevel / item
+        # sem --full-name, o git devolve caminhos relativos ao diretório passado em -C (a raiz do workspace)
+        p = root / item
         try:
-            listed.add(p.relative_to(root).as_posix())
+            listed.add(Path(os.path.normpath(p)).relative_to(root).as_posix())
         except ValueError:
-            # raiz é subpasta do repositório: git ls-files a partir da raiz já limita, mas por segurança
-            try:
-                listed.add(Path(os.path.relpath(p, root)).as_posix())
-            except ValueError:
-                pass
+            pass
     return listed
 
 
