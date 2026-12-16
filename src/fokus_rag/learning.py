@@ -110,6 +110,9 @@ class LearningStore:
         version = loaded.get("version")
         if version == STORE_VERSION:
             self.data.update(loaded)
+            if self.redact_text:
+                # soluções antigas em texto literal deixam de ser legíveis já na carga
+                self.data["solutions"] = [self._redact_solution(s) for s in self.data.get("solutions", [])]
             return
         backup = self._backup(f"versao-{version}")
         if isinstance(version, int) and version < STORE_VERSION:

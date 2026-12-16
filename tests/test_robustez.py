@@ -354,3 +354,20 @@ def test_fifo_is_not_indexed(tmp_path):
     e["FOKUS_DIR"] = str(tmp_path / "estado")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=20, env=e)
     assert "README.md" in out.stdout and "events.txt" not in out.stdout
+
+
+def test_enabling_redaction_hides_existing_plaintext_solutions(tmp_path):
+    import tempfile
+    proj = make_project(tmp_path / "p")
+    state = tmp_path / "estado"
+    q = "como pedir ressarcimento do contrato"
+    r = cli("--root", proj, "solved", q, "--answer", "Usar o formulário secreto doze.", env={"FOKUS_DIR": str(state)})
+    assert r.returncode == 0, r.stderr
+    assert "formulário secreto" in (state / "store.json").read_text(encoding="utf-8")
+    r = cli("--root", proj, "ask", q, env={"FOKUS_DIR": str(state), "FOKUS_STORE_TEXT": "0", "FOKUS_SESSION": "red"})
+    assert r.returncode == 0, r.stderr
+    assert "formulário secreto" not in r.stdout and "não foi guardado" in r.stdout
+    raw = (state / "store.json").read_text(encoding="utf-8")
+    assert "formulário secreto" not in raw and "como pedir ressarcimento" not in raw
+    for f in Path(tempfile.gettempdir()).glob("fokus-last-*.json"):
+        assert "formulário secreto" not in f.read_text(encoding="utf-8")
