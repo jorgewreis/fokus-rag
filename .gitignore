@@ -6,6 +6,14 @@ __pycache__/
 dist/
 build/
 .env
+.fokus/
 
-# Estado de projetos privados nunca vai para este repositório público
-state/personal-jarvis/
+# Estado aprendido de qualquer projeto fica fora do versionamento por padrão.
+# Só o estado de projetos públicos explicitamente liberados é versionado aqui.
+state/*
+!state/fokus/
+
+# Arquivos auxiliares do estado (trava entre processos, cópias de segurança, temporários)
+store.json.lock
+store.json.*.bak
+store.json.*.tmp

@@ -8,7 +8,7 @@ O custo de uma consulta a um modelo de linguagem cresce com o volume de contexto
 
 ## Mecanismos da versão 0.1
 
-O fluxo compreende cinco etapas encadeadas. Os documentos são fragmentados em trechos que respeitam parágrafos e sentenças, com teto de tokens por trecho (`chunking.py`). Os trechos são indexados e recuperados por BM25, algoritmo lexical em Python puro, sem dependências externas (`retrieval.py`). Os candidatos são então empacotados sob um orçamento de tokens, descartando trechos de baixa pontuação relativa e trechos redundantes por similaridade de Jaccard (`budget.py`). Consultas equivalentes, ainda que reordenadas, são servidas por um cache LRU cuja chave é a consulta normalizada, invalidado a cada novo documento (`cache.py`). Por fim, o pipeline monta o *prompt* e informa a economia obtida frente ao envio do corpus integral (`pipeline.py`).
+O fluxo compreende cinco etapas encadeadas. Os documentos são fragmentados em trechos que respeitam parágrafos e sentenças, com teto de tokens por trecho (`chunking.py`). Os trechos são indexados e recuperados por BM25, algoritmo lexical em Python puro, sem dependências externas (`retrieval.py`). Os candidatos são então empacotados sob um orçamento de tokens, descartando trechos de baixa pontuação relativa e trechos redundantes por similaridade de Jaccard (`budget.py`). Na API Python, consultas equivalentes, ainda que reordenadas, são servidas por um cache LRU em memória cuja chave é a consulta normalizada, invalidado a cada novo documento (`cache.py`); como cada chamada da CLI é um processo novo, esse cache não é reaproveitado entre comandos. Por fim, o pipeline monta o *prompt* e informa a economia obtida frente ao envio do corpus integral (`pipeline.py`).
 
 ## Uso
 
@@ -25,12 +25,12 @@ prompt = resultado.prompt()  # enviar ao modelo de linguagem de sua escolha
 
 ## Aprendizado contínuo (versão 0.2)
 
-O `fokus-rag` não é uma rede neural treinada, mas uma camada adaptativa que se aperfeiçoa com o uso, a partir de quatro sinais persistidos em `.fokus/store.json` (arquivo pequeno, legível e versionável). O primeiro é o *prior* por trecho: trechos declarados úteis ascendem no ranking e os irrelevantes descem, de modo limitado a um fator entre 0,5 e 1,5. O segundo são as associações de vocabulário: termos da consulta passam a ser vinculados aos termos dos trechos úteis, corrigindo o descompasso entre a linguagem da pergunta e a do documento. O terceiro é a memória de soluções: problemas já resolvidos são devolvidos de imediato, sem nova recuperação, o que representa a maior economia possível. O quarto é a escala de orçamento: o feedback "insuficiente" amplia o contexto e o feedback "excessivo" o reduz, convergindo para o menor contexto que resolve a tarefa.
+O `fokus-rag` não é uma rede neural treinada, mas uma camada adaptativa que se aperfeiçoa com o uso, a partir de quatro sinais persistidos em `$FOKUS_DIR/store.json` (arquivo pequeno e legível). O primeiro é o *prior* por trecho: trechos declarados úteis ascendem no ranking e os irrelevantes descem, de modo limitado a um fator entre 0,5 e 1,5. O segundo são as associações de vocabulário: termos da consulta passam a ser vinculados aos termos dos trechos úteis, corrigindo o descompasso entre a linguagem da pergunta e a do documento. O terceiro é a memória de soluções: problemas já resolvidos são devolvidos de imediato, sem nova recuperação, o que representa a maior economia possível. O quarto é a escala de orçamento: o feedback "insuficiente" amplia o contexto e o feedback "excessivo" o reduz, convergindo para o menor contexto que resolve a tarefa.
 
 ## CLI
 
 ```bash
-fokus index                       # indexa o projeto (incremental; detecta arquivos alterados)
+fokus index [pastas...]           # lista o que será indexado e, opcionalmente, limita as pastas
 fokus ask "pergunta" --budget 800 # devolve o contexto mínimo e a economia obtida
 fokus feedback --all-useful       # ou --useful ids --irrelevant ids --insufficient --excessive
 fokus solved "problema" --answer "solução verificada"
@@ -40,9 +40,39 @@ fokus eval casos.jsonl            # compara acerto e tokens, sem e com aprendiza
 
 O arquivo de casos contém uma linha JSON por caso, por exemplo `{"query": "...", "relevant": ["src/modulo.py"]}`.
 
+Não há índice persistido: cada `fokus ask` percorre e reindexa os arquivos do projeto. `fokus index` apenas informa quantos arquivos entram no corpus e grava as pastas escolhidas.
+
+No PowerShell (Windows):
+
+```powershell
+$env:FOKUS_DIR="<clone-do-fokus-rag>/state/<projeto>"
+fokus ask "pergunta"
+$env:FOKUS_SESSION="minha-sessao"   # opcional: separa a última consulta por sessão
+```
+
 ## Estado aprendido
 
-O estado fica em `$FOKUS_DIR/store.json` (padrão: `.fokus/store.json` no projeto). Ele contém apenas estatísticas, termos associados e soluções memorizadas, nunca o corpus, e cada prior de trecho é atrelado ao hash do conteúdo, de modo que não vale para texto já alterado. Para projetos públicos, e para manter o aprendizado entre sessões e máquinas, este repositório guarda o estado de projetos públicos em `state/<projeto>/` (hoje `state/fokus`). O repositório é público, de modo que o estado de projetos privados (como `state/personal-jarvis`) permanece apenas na máquina local, ignorado pelo Git, e nunca deve ser versionado aqui. Uso: `FOKUS_DIR=<clone-do-fokus-rag>/state/fokus fokus ask "..."` na raiz do projeto e, ao final, commit e push de `state/`. Arquivos com aparência de segredo (`.env*`, chaves, tokens, cofres, senhas) nunca são indexados.
+O estado fica em `$FOKUS_DIR/store.json` (padrão: `.fokus/store.json` no projeto). Ele contém estatísticas por trecho (os ids incluem o caminho do arquivo), termos associados às consultas e soluções memorizadas com o texto literal da pergunta e da resposta, nunca o corpus. Cada prior de trecho é atrelado ao hash do conteúdo, de modo que não vale para texto já alterado.
+
+Este repositório é público. Por isso:
+
+- o `.gitignore` ignora `state/*` por padrão e libera apenas `state/fokus/`, estado de um projeto público;
+- o estado de projetos privados (por exemplo `state/personal-jarvis`) fica apenas na máquina local, ignorado pelo Git, e nunca deve ser versionado aqui;
+- para versionar o estado de outro projeto público, acrescente uma exceção `!state/<projeto>/` ao `.gitignore`.
+
+Uso: `FOKUS_DIR=<clone-do-fokus-rag>/state/fokus fokus ask "..."` na raiz do projeto e, ao final, commit e push de `state/fokus/` no fokus-rag somente se o projeto for público.
+
+### Privacidade e concorrência
+
+- `FOKUS_STORE_TEXT=0`: as soluções são gravadas apenas como termos normalizados da pergunta e hashes; o texto literal da pergunta e da resposta não vai para o disco. A solução continua sendo reconhecida, mas a resposta não é devolvida.
+- `FOKUS_SESSION=<id>`: identifica a sessão do agente para o arquivo da última consulta usado pelo `feedback`. Sem ela, a sessão é o processo pai. O arquivo fica no diretório temporário com permissão 0600 (no Windows valem as permissões do perfil do usuário).
+- Escritas no `store.json` usam trava entre processos e troca atômica, para que agentes simultâneos não percam atualizações.
+- O `fokus` avisa quando o estado fica dentro do repositório do projeto, ou dentro de outro repositório git sem estar ignorado. Arquivos de trava (`store.json.lock`) e cópias de segurança (`store.json.*.bak`) são ignorados pelo Git.
+- Estado corrompido é copiado para `store.json.corrompido-<data>.bak` e reiniciado; estado de versão não suportada é copiado e não é sobrescrito.
+
+### Arquivos indexados
+
+Em um repositório git, só entram arquivos rastreados ou não rastreados e não ignorados (`git ls-files --cached --others --exclude-standard`); fora de um repositório, os `.gitignore` são interpretados de forma simplificada. Links simbólicos não são seguidos. Não são indexados arquivos com aparência de segredo pelo nome (`.env*`, `.npmrc`, `.netrc`, `credentials*`, `id_rsa*`, `service-account*`, chaves, tokens, cofres, senhas) nem arquivos cujo conteúdo contenha padrões evidentes de segredo (cabeçalho de chave privada, chave de acesso AWS, tokens `sk-`, tokens do GitHub/Slack/Google, JWT). A detecção é heurística: não grave valores sensíveis nas perguntas nem nas soluções.
 
 ## Desenvolvimento
 

@@ -6,6 +6,7 @@ import json
 import sys
 
 from .evaluation import evaluate, load_cases
+from .fsutil import force_utf8_output
 from .workspace import Workspace
 
 
@@ -14,6 +15,7 @@ def _ids(value: str | None) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    force_utf8_output()
     p = argparse.ArgumentParser(prog="fokus", description="RAG com economia de tokens e aprendizado contínuo")
     p.add_argument("--root", default=".", help="raiz do projeto (padrão: diretório atual)")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -44,6 +46,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--budget", type=int, default=800)
 
     args = p.parse_args(argv)
+    if args.cmd == "ask" and args.budget <= 0:
+        p.error("--budget deve ser um inteiro positivo")
     ws = Workspace(args.root)
 
     if args.cmd == "index":
