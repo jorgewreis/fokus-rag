@@ -36,11 +36,12 @@ fokus feedback --all-useful       # ou --useful ids --irrelevant ids --insuffici
 fokus solved "problema" --answer "solução verificada"
 fokus stats                       # resume o que já foi aprendido
 fokus eval casos.jsonl            # compara acerto e tokens, sem e com aprendizado
+ fokus eval casos.eval.jsonl --benchmark  # recall, MRR e economia contra bases realistas
 ```
 
 O arquivo de casos contém uma linha JSON por caso, por exemplo `{"query": "...", "relevant": ["src/modulo.py"]}`.
 
-Não há índice persistido: cada `fokus ask` percorre e reindexa os arquivos do projeto. `fokus index` apenas informa quantos arquivos entram no corpus e grava as pastas escolhidas.
+`fokus index` informa quantos arquivos entram no corpus e grava as pastas escolhidas. O índice em si é mantido e atualizado pelo `fokus ask` (veja abaixo).
 
 No PowerShell (Windows):
 
@@ -49,6 +50,42 @@ $env:FOKUS_DIR="<clone-do-fokus-rag>/state/<projeto>"
 fokus ask "pergunta"
 $env:FOKUS_SESSION="minha-sessao"   # opcional: separa a última consulta por sessão
 ```
+
+## Índice persistido e incremental
+
+Cada projeto mantém um índice SQLite em `$FOKUS_DIR/index.sqlite` (permissão 0600, ao lado do `store.json`). Ele guarda, por arquivo, o caminho, o mtime, o tamanho e o hash do conteúdo, além dos trechos e das listas invertidas de termos. A cada `fokus ask`:
+
+- arquivos com mesmo mtime e tamanho são reaproveitados sem leitura;
+- se mtime ou tamanho mudou, o conteúdo é lido e o hash decide se houve alteração real (um `touch` sem mudança não reindexa);
+- arquivos novos são indexados e arquivos removidos saem do índice;
+- o índice é descartado e refeito quando muda o formato do índice, a versão do fokus, o tamanho dos trechos ou o código de fragmentação, tokenização e filtro de arquivos.
+
+A busca lê apenas as listas dos termos da consulta, sem carregar o índice inteiro. `FOKUS_NO_INDEX_CACHE=1` desliga o índice persistido e volta a indexar tudo em memória. Se o SQLite falhar (disco somente leitura, banco corrompido), o fokus avisa e indexa em memória. `fokus stats` mostra arquivos, trechos, tamanho e idade do índice, e indica se ele será refeito na próxima consulta.
+
+O índice contém o texto dos trechos do projeto, por isso segue as mesmas regras do estado: `index.sqlite`, `index.sqlite-wal` e `index.sqlite-shm` são ignorados pelo Git e nunca devem ser versionados para projetos privados. No monorepo fokus (~7,5 mil arquivos rastreados), o índice ocupa cerca de 95 MB.
+
+## Qualidade da recuperação
+
+- BM25 com `k1=1.2` e `b=0.75`.
+- Reforço quando os termos da pergunta aparecem no caminho, no nome do arquivo ou em nomes de funções, classes, interfaces etc. definidos no trecho. Um trecho cujo caminho ou símbolo casa com a pergunta pode entrar mesmo sem o termo no conteúdo.
+- Normalização leve: minúsculas, remoção de acentos e, para plurais em português/inglês, a forma sem o "s" final é acrescentada como termo extra (a forma original é mantida).
+- Trechos quase idênticos ou contidos em outro trecho já escolhido são descartados no empacotamento.
+- Cada trecho devolvido traz o intervalo de linhas do arquivo, por exemplo `[src/app.py#3, L40-58]`; no `--json`, o campo `ranges` traz os intervalos por id. Os ids usados no `feedback` continuam no formato `arquivo#trecho`.
+- Arquivos `*.eval.jsonl` (casos de avaliação) não são indexados, porque contêm as próprias perguntas e distorceriam o resultado.
+
+## Avaliação com bases realistas
+
+`fokus eval casos.eval.jsonl --benchmark [--grep-top N] [--details]` informa recall dos arquivos esperados, MRR e a economia de tokens contra duas bases realistas: ler por inteiro os arquivos esperados para a pergunta, e um agente que faz grep dos termos da pergunta e abre os N arquivos com mais ocorrências (padrão 3). A economia contra o corpus inteiro, mostrada pelo `ask`, superestima o ganho, porque um agente nunca envia o corpus inteiro.
+
+Casos disponíveis em `eval/`: `fokus-rag.eval.jsonl` (16 perguntas sobre este repositório) e conjuntos pequenos para fokus, fokuslead, personal-jarvis e fokus-law-ondemand. O conjunto de teste fica em `tests/fixtures/evalproj/`.
+
+## Sessão do feedback
+
+Sem `FOKUS_SESSION`, a última consulta é associada ao processo pai. Se o `fokus ask` e o `fokus feedback` forem executados por processos diferentes (por exemplo, shells distintos), o feedback não encontra a consulta. Por isso, nesse caso, o `fokus ask` imprime em stderr um lembrete para definir `FOKUS_SESSION=<id>` igual nos dois comandos.
+
+## Busca híbrida
+
+A busca híbrida com embeddings locais não foi incluída: exigiria dependências pesadas (modelo e runtime) ou download de modelo, contrariando o objetivo de manter o fokus só com a biblioteca padrão e offline. Fica como possibilidade futura, opcional e desligada por padrão.
 
 ## Estado aprendido
 

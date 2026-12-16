@@ -1,0 +1,4 @@
+{"query": "login e autenticação de usuários", "relevant": ["app/Http/Controllers/AuthController.php", "resources/views/auth/login.blade.php"]}
+{"query": "deploy", "relevant": ["README_DEPLOYMENT.md", ".github/workflows/law-deploy.yml"]}
+{"query": "cadastro de pessoas", "relevant": ["app/Http/Controllers/PersonController.php", "app/Services/PersonService.php"]}
+{"query": "landing page", "relevant": ["app/Http/Controllers/LandingController.php", "resources/views/landing/show.blade.php"]}

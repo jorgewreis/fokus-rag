@@ -1,0 +1,4 @@
+{"query": "autenticação jwt login da api", "relevant": ["docs/technical/API_AUTH.md", "docs/technical/plans/ETAPA_11_AUTH_JWT.md"]}
+{"query": "deploy da api na vps", "relevant": ["scripts/deploy/vps-api-redeploy.sh", ".github/workflows/deploy-api-vps.yml"]}
+{"query": "schema prisma modelo de dados", "relevant": ["apps/api/prisma/schema.prisma", "docs/technical/DATA_MODEL.md"]}
+{"query": "deploy do site", "relevant": ["docs/technical/DEPLOY_SITE.md"]}

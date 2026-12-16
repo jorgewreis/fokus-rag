@@ -1,0 +1,4 @@
+{"query": "observabilidade local", "relevant": ["poc/observabilidade_local.py"]}
+{"query": "importar apple saúde", "relevant": ["poc/apple_saude_import.py"]}
+{"query": "cofre local de credenciais", "relevant": ["poc/integrations/cofre_local.py"]}
+{"query": "estado persistente", "relevant": ["poc/estado_persistente.py"]}

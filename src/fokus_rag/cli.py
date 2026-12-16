@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+import time
 
-from .evaluation import evaluate, load_cases
+from .evaluation import benchmark, evaluate, load_cases
 from .fsutil import force_utf8_output
-from .workspace import Workspace
+from .workspace import Workspace, session_key
 
 
 def _ids(value: str | None) -> list[str]:
@@ -44,6 +46,10 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("eval", help="avalia com casos em JSONL: {query, relevant:[doc_id]}")
     s.add_argument("cases")
     s.add_argument("--budget", type=int, default=800)
+    s.add_argument("--benchmark", action="store_true",
+                   help="compara com bases realistas (arquivos esperados inteiros e grep top-N)")
+    s.add_argument("--grep-top", type=int, default=3, help="N arquivos da base grep (padrão: 3)")
+    s.add_argument("--details", action="store_true", help="inclui o resultado por caso no benchmark")
 
     args = p.parse_args(argv)
     if args.cmd == "ask" and args.budget <= 0:
@@ -56,6 +62,7 @@ def main(argv: list[str] | None = None) -> int:
         r = ws.ask(args.query, args.budget)
         if args.json:
             print(json.dumps({"solution": r.solution, "context": r.context, "ids": [c.id for c in r.chunks],
+                              "ranges": {c.id: c.lines for c in r.chunks},
                               "context_tokens": r.context_tokens, "savings": round(r.savings_ratio, 3)},
                              ensure_ascii=False))
         elif r.solution:
@@ -64,6 +71,12 @@ def main(argv: list[str] | None = None) -> int:
             print(r.context or "(nenhum trecho relevante encontrado)")
             print(f"\n-- fokus: {r.context_tokens} tokens, {r.savings_ratio:.0%} a menos que o corpus; "
                   f"ids: {', '.join(c.id for c in r.chunks)}", file=sys.stderr)
+        if not os.environ.get("FOKUS_SESSION", "").strip():
+            print(
+                f"-- fokus: sessão '{ws.session}' derivada do processo pai; se o `fokus feedback` rodar "
+                "a partir de outro processo pai, defina FOKUS_SESSION=<id> igual no ask e no feedback",
+                file=sys.stderr,
+            )
     elif args.cmd == "feedback":
         last = ws.last_result()
         useful = [c.id for c in last.chunks] if args.all_useful else _ids(args.useful)
@@ -73,11 +86,19 @@ def main(argv: list[str] | None = None) -> int:
         ws.solved(args.query, args.answer)
         print("solução memorizada")
     elif args.cmd == "stats":
-        print(json.dumps(ws.store.summary(), indent=1))
+        summary = ws.store.summary()
+        summary.update(ws.index_stats())
+        print(json.dumps(summary, indent=1))
     elif args.cmd == "eval":
         cases = load_cases(args.cases)
-        print(json.dumps({"sem_aprendizado": evaluate(ws, cases, False, args.budget),
-                          "com_aprendizado": evaluate(ws, cases, True, args.budget)}, indent=1))
+        if args.benchmark:
+            report = benchmark(ws, cases, args.budget, args.grep_top)
+            if not args.details:
+                report.pop("per_case", None)
+            print(json.dumps(report, indent=1, ensure_ascii=False))
+        else:
+            print(json.dumps({"sem_aprendizado": evaluate(ws, cases, False, args.budget),
+                              "com_aprendizado": evaluate(ws, cases, True, args.budget)}, indent=1))
     return 0
 
 

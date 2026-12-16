@@ -1,0 +1,8 @@
+{"query": "como autenticar usuário login", "relevant": ["src/auth.py"]}
+{"query": "logout encerra sessão", "relevant": ["src/auth.py"]}
+{"query": "calcular imposto da fatura", "relevant": ["src/billing.py"]}
+{"query": "InvoiceService", "relevant": ["src/billing.py"]}
+{"query": "relatório mensal de vendas", "relevant": ["src/reportGenerator.ts"]}
+{"query": "generate monthly report", "relevant": ["src/reportGenerator.ts"]}
+{"query": "rollback do deploy em produção", "relevant": ["docs/deploy.md"]}
+{"query": "restauração do backup do banco", "relevant": ["docs/backup.md"]}
