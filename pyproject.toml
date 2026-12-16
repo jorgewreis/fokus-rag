@@ -3,6 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
+license = { text = "MIT" }
 name = "fokus-rag"
 version = "0.1.0"
 description = "Camada RAG para reduzir o consumo de tokens em consultas de IA"

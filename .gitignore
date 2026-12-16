@@ -6,3 +6,6 @@ __pycache__/
 dist/
 build/
 .env
+
+# Estado de projetos privados nunca vai para este repositório público
+state/personal-jarvis/

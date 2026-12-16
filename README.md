@@ -42,7 +42,7 @@ O arquivo de casos contém uma linha JSON por caso, por exemplo `{"query": "..."
 
 ## Estado aprendido
 
-O estado fica em `$FOKUS_DIR/store.json` (padrão: `.fokus/store.json` no projeto). Ele contém apenas estatísticas, termos associados e soluções memorizadas, nunca o corpus, e cada prior de trecho é atrelado ao hash do conteúdo, de modo que não vale para texto já alterado. Para projetos públicos, e para manter o aprendizado entre sessões e máquinas, este repositório (privado) guarda o estado em `state/<projeto>/` (hoje `state/fokus` e `state/personal-jarvis`). Uso: `FOKUS_DIR=<clone-do-fokus-rag>/state/fokus fokus ask "..."` na raiz do projeto e, ao final, commit e push de `state/`. Arquivos com aparência de segredo (`.env*`, chaves, tokens, cofres, senhas) nunca são indexados.
+O estado fica em `$FOKUS_DIR/store.json` (padrão: `.fokus/store.json` no projeto). Ele contém apenas estatísticas, termos associados e soluções memorizadas, nunca o corpus, e cada prior de trecho é atrelado ao hash do conteúdo, de modo que não vale para texto já alterado. Para projetos públicos, e para manter o aprendizado entre sessões e máquinas, este repositório guarda o estado de projetos públicos em `state/<projeto>/` (hoje `state/fokus`). O repositório é público, de modo que o estado de projetos privados (como `state/personal-jarvis`) permanece apenas na máquina local, ignorado pelo Git, e nunca deve ser versionado aqui. Uso: `FOKUS_DIR=<clone-do-fokus-rag>/state/fokus fokus ask "..."` na raiz do projeto e, ao final, commit e push de `state/`. Arquivos com aparência de segredo (`.env*`, chaves, tokens, cofres, senhas) nunca são indexados.
 
 ## Desenvolvimento
 
@@ -57,4 +57,4 @@ A evolução prevista inclui recuperação híbrida com *embeddings* e *rerankin
 
 ## Licença
 
-A definir.
+MIT (ver `LICENSE`), permissiva e compatível com o uso em projetos públicos e privados.
