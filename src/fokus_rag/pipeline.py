@@ -47,6 +47,16 @@ class FokusRAG:
         self.cache = LRUCache(cache_items)
         self.store = store or LearningStore()
         self._corpus_tokens = 0
+        self.searcher = None  # busca sobre índice persistido (SqliteBM25), quando houver
+
+    def indexed_chunks(self) -> list[Chunk]:
+        """Todos os trechos indexados (do índice em memória ou do persistido)."""
+        if self.searcher is not None:
+            return [self.searcher._chunk(cid) for cid in sorted(self.searcher.rows)]
+        return list(self.index.chunks)
+
+    def add_tokens(self, text: str) -> None:
+        self._corpus_tokens += estimate_tokens(text)
 
     def add_document(self, doc_id: str, text: str) -> int:
         chunks = chunk_text(doc_id, text, self.chunk_tokens)
@@ -73,12 +83,20 @@ class FokusRAG:
         if cached is not None:
             return RetrievalResult(**{**cached.__dict__, "query": query, "from_cache": True})
 
-        priors = {c.id: self.store.prior(c.id, c.text) for c in self.index.chunks}
-        scored = self.index.search(
-            query, top_k=top_k, extra_terms=self.store.expansion(query), priors=priors
-        )
+        if self.searcher is not None:
+            scored = self.searcher.search(
+                query, top_k=top_k, extra_terms=self.store.expansion(query),
+                priors=lambda c: self.store.prior(c.id, c.text),
+            )
+        else:
+            priors = {c.id: self.store.prior(c.id, c.text) for c in self.index.chunks}
+            scored = self.index.search(
+                query, top_k=top_k, extra_terms=self.store.expansion(query), priors=priors
+            )
         chunks = pack(scored, budget)
-        context = "\n\n".join(f"[{c.id}]\n{c.text}" for c in chunks)
+        context = "\n\n".join(
+            f"[{c.id}{", " + c.lines if c.lines else ""}]\n{c.text}" for c in chunks
+        )
         self.store.mark_shown([(c.id, c.text) for c in chunks])
         result = RetrievalResult(
             query=query,

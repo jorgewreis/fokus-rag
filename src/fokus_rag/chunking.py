@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import bisect
 from dataclasses import dataclass
 
 from .tokens import estimate_tokens
@@ -12,6 +13,16 @@ class Chunk:
     doc_id: str
     index: int
     text: str
+    start_line: int = 0  # 1-based; 0 = desconhecido
+    end_line: int = 0
+
+    @property
+    def lines(self) -> str:
+        if not self.start_line:
+            return ""
+        if self.end_line and self.end_line != self.start_line:
+            return f"L{self.start_line}-{self.end_line}"
+        return f"L{self.start_line}"
 
     @property
     def id(self) -> str:
@@ -66,24 +77,56 @@ def _split_long(paragraph: str, max_tokens: int) -> list[str]:
 
 
 def chunk_text(doc_id: str, text: str, max_tokens: int = 180) -> list[Chunk]:
-    """Agrupa parágrafos até `max_tokens`; parágrafos longos são divididos por sentença e por linha."""
-    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
-    units: list[str] = []
-    for paragraph in paragraphs:
-        if estimate_tokens(paragraph) > max_tokens:
-            units.extend(_split_long(paragraph, max_tokens))
+    """Agrupa parágrafos até `max_tokens`; parágrafos longos são divididos por sentença e por linha.
+
+    Cada trecho guarda as linhas (1-based) do documento onde começa e termina.
+    """
+    # parágrafos com posição inicial no texto original
+    paragraphs: list[tuple[str, int]] = []
+    pos = 0
+    for m in re.finditer(r"\n\s*\n", text):
+        para = text[pos:m.start()]
+        if para.strip():
+            paragraphs.append((para, pos))
+        pos = m.end()
+    if text[pos:].strip():
+        paragraphs.append((text[pos:], pos))
+
+    units: list[tuple[str, int, int]] = []  # (texto, início, fim) em offsets do texto original
+    for para, pstart in paragraphs:
+        lead = len(para) - len(para.lstrip())
+        stripped = para.strip()
+        base = pstart + lead
+        if estimate_tokens(stripped) > max_tokens:
+            cursor = 0
+            for piece in _split_long(stripped, max_tokens):
+                at = stripped.find(piece, cursor)
+                if at < 0:
+                    at = cursor
+                units.append((piece, base + at, base + at + len(piece)))
+                cursor = at + len(piece)
         else:
-            units.append(paragraph)
+            units.append((stripped, base, base + len(stripped)))
+
+    line_starts = [0] + [m.end() for m in re.finditer(r"\n", text)]
+
+    def mk(index: int, body: str, start: int, end: int) -> Chunk:
+        s_line = bisect.bisect_right(line_starts, start)
+        e_line = bisect.bisect_right(line_starts, max(start, end - 1))
+        return Chunk(doc_id, index, body, s_line, e_line)
 
     chunks: list[Chunk] = []
     current = ""
-    for unit in units:
+    cur_start = cur_end = 0
+    for unit, ustart, uend in units:
         candidate = f"{current}\n\n{unit}".strip()
         if current and estimate_tokens(candidate) > max_tokens:
-            chunks.append(Chunk(doc_id, len(chunks), current))
-            current = unit
+            chunks.append(mk(len(chunks), current, cur_start, cur_end))
+            current, cur_start, cur_end = unit, ustart, uend
         else:
-            current = candidate
+            if not current:
+                cur_start = ustart
+            current, cur_end = candidate, uend
     if current:
-        chunks.append(Chunk(doc_id, len(chunks), current))
+        chunks.append(mk(len(chunks), current, cur_start, cur_end))
     return chunks

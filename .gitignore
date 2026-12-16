@@ -15,5 +15,9 @@ state/*
 
 # Arquivos auxiliares do estado (trava entre processos, cópias de segurança, temporários)
 store.json.lock
+index.sqlite
+index.sqlite-wal
+index.sqlite-shm
+index.json
 store.json.*.bak
 store.json.*.tmp

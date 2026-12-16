@@ -13,14 +13,20 @@ import json
 import os
 import re
 import shutil
+import stat as stat_mod
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
-from .chunking import Chunk
+from .chunking import Chunk, chunk_text
+from .retrieval import _name_terms, extract_symbols, path_terms, tokenize
 from .fsutil import write_private_text
+import sqlite3
+
+from .index_store import IndexStore, SqliteBM25
+from .tokens import estimate_tokens
 from .learning import LearningStore
 from .pipeline import FokusRAG, RetrievalResult
 
@@ -201,14 +207,18 @@ def _name_looks_secret(name: str) -> bool:
     return any(h in low for h in SECRET_HINTS)
 
 
-def _wanted(path: Path) -> bool:
-    name = path.name.lower()
+def _wanted_stat(filename: str, size: int) -> bool:
+    name = filename.lower()
     if _name_looks_secret(name):
         return False
-    if path.suffix.lower() not in TEXT_SUFFIXES or name.endswith((".lock.json", "lock.json", ".min.js", ".map")):
+    if Path(name).suffix not in TEXT_SUFFIXES or name.endswith((".lock.json", "lock.json", ".min.js", ".map", ".eval.jsonl")):
         return False
+    return size <= MAX_BYTES
+
+
+def _wanted(path: Path) -> bool:
     try:
-        return path.stat().st_size <= MAX_BYTES
+        return _wanted_stat(path.name, path.stat().st_size)
     except OSError:
         return False
 
@@ -349,8 +359,63 @@ class Workspace:
                     continue  # pipes, sockets e dispositivos bloqueariam a leitura
                 yield p
 
+    def _scan_listed(self, listed: set[str]) -> dict[str, Path]:
+        """Varredura rápida em repositório git: parte da lista do próprio git, sem percorrer pastas."""
+        root = str(self.root)
+        prefixes: list[str] | None = []
+        for rel in self.roots:
+            base = (self.root / rel).resolve()
+            if not self._valid_root(rel) or not base.exists():
+                continue
+            if base == self.root:
+                prefixes = None
+                break
+            prefixes.append(base.relative_to(self.root).as_posix())
+        found: dict[str, tuple[int, Path]] = {}
+        symlink_dirs: dict[str, bool] = {}
+
+        def parent_is_symlink(parts: list[str]) -> bool:
+            cur = ""
+            for part in parts:
+                cur = f"{cur}/{part}" if cur else part
+                cached = symlink_dirs.get(cur)
+                if cached is None:
+                    cached = os.path.islink(os.path.join(root, cur))
+                    symlink_dirs[cur] = cached
+                if cached:
+                    return True
+            return False
+
+        for doc_id in listed:
+            parts = doc_id.split("/")
+            if prefixes is not None and not any(
+                doc_id == pre or doc_id.startswith(pre + "/") for pre in prefixes
+            ):
+                continue
+            dirs = parts[:-1]
+            if set(dirs) & SKIP_DIRS or any(d.startswith(".env") for d in dirs):
+                continue
+            full = os.path.join(root, doc_id)
+            try:
+                st = os.lstat(full)
+            except OSError:
+                continue
+            if not stat_mod.S_ISREG(st.st_mode):  # symlink, pipe, diretório (submódulo)
+                continue
+            if dirs and parent_is_symlink(dirs):
+                continue
+            if not _wanted_stat(parts[-1], st.st_size):
+                continue
+            found[doc_id] = (st.st_mtime_ns, Path(full))
+        self._scan_meta = {k: v[0] for k, v in found.items()}
+        self._scan_sizes = {}
+        return {k: v[1] for k, v in sorted(found.items())}
+
     def _scan(self) -> dict[str, Path]:
+        self._scan_meta = {}
         git_listed = _git_listed_files(self.root)
+        if git_listed is not None:
+            return self._scan_listed(git_listed)
         ignore = None if git_listed is not None else _fallback_gitignore(self.root)
         found: dict[str, Path] = {}
         for rel in self.roots:
@@ -398,19 +463,106 @@ class Workspace:
         files = self._scan()
         return {"files": len(files), "roots": self.roots}
 
+    @property
+    def index_path(self) -> Path:
+        return self.dir / "index.sqlite"
+
+    @staticmethod
+    def _cache_disabled() -> bool:
+        return os.environ.get("FOKUS_NO_INDEX_CACHE", "").strip().lower() in {"1", "true", "yes"}
+
+    def _file_chunks(self, doc_id: str, text: str) -> list[dict]:
+        out = []
+        for c in chunk_text(doc_id, text):
+            out.append({
+                "idx": c.index, "start": c.start_line, "end": c.end_line, "text": c.text,
+                "terms": tokenize(c.text),
+                "symbols": [t for sym in extract_symbols(c.text) for t in tokenize(sym)],
+                "tokens": estimate_tokens(c.text),
+            })
+        return out
+
+    def sync_index(self, store: IndexStore) -> dict:
+        """Atualiza o índice persistido: só arquivos novos/alterados são relidos."""
+        scanned = self._scan()
+        previous = store.file_meta()
+        stats = {"added": 0, "changed": 0, "removed": 0, "unchanged": 0}
+        with store.write():
+            for doc in set(previous) - set(scanned):
+                store.remove_file(doc)
+                stats["removed"] += 1
+            for doc_id, path in scanned.items():
+                try:
+                    st = path.stat()
+                except OSError:
+                    continue
+                old = previous.get(doc_id)
+                if old and old[0] == st.st_mtime_ns and old[1] == st.st_size:
+                    stats["unchanged"] += 1
+                    continue
+                try:
+                    raw = path.read_bytes()
+                except OSError:
+                    continue
+                digest = hashlib.sha1(raw).hexdigest()
+                if old and old[2] == digest:
+                    store.touch_file(doc_id, st.st_mtime_ns, st.st_size)
+                    stats["unchanged"] += 1
+                    continue
+                text = decode_text(raw)
+                skip = content_looks_secret(text)
+                store.put_file(
+                    doc_id, st.st_mtime_ns, st.st_size, digest, skip,
+                    path_terms(doc_id), _name_terms(doc_id), [] if skip else self._file_chunks(doc_id, text),
+                )
+                stats["changed" if old else "added"] += 1
+            if any(stats[k] for k in ("added", "changed", "removed")) or store.reset:
+                store.set_meta("updated_at", str(time.time()))
+        return stats
+
     def build(self) -> FokusRAG:
+        """Monta a busca a partir do índice persistido e incremental."""
         rag = FokusRAG(store=self.store)
-        for doc_id, path in self._scan().items():
-            text = self._read(path)
-            if text is not None:
-                rag.add_document(doc_id, text)
+        if self._cache_disabled():
+            for doc_id, path in self._scan().items():
+                text = self._read(path)
+                if text is not None:
+                    rag.add_document(doc_id, text)
+            self.last_index_stats = None
+            return rag
+        store = IndexStore(self.index_path, rag.chunk_tokens)
+        try:
+            store.open()
+            self.last_index_stats = self.sync_index(store)
+            searcher = SqliteBM25(store)
+            rag.searcher = searcher
+            rag._corpus_tokens = searcher.corpus_tokens
+            rag._index_store = store  # fechado depois da consulta
+        except (sqlite3.Error, OSError) as exc:
+            store.close()
+            _warn(f"índice persistido indisponível ({exc.__class__.__name__}); indexando em memória")
+            for doc_id, path in self._scan().items():
+                text = self._read(path)
+                if text is not None:
+                    rag.add_document(doc_id, text)
+            self.last_index_stats = None
         return rag
+
+    @staticmethod
+    def close_index(rag: FokusRAG) -> None:
+        store = getattr(rag, "_index_store", None)
+        if store is not None:
+            store.close()
+            rag._index_store = None
 
     # ---- ciclo ask -> feedback ----
     def ask(self, query: str, budget: int = 800) -> RetrievalResult:
         with self.store.transaction():
             rag = self.build()
-            result = rag.retrieve(query, budget_tokens=budget)
+            try:
+                result = rag.retrieve(query, budget_tokens=budget)
+            finally:
+                self.close_index(rag)
         self._cleanup_old_last_files()
         write_private_text(
             self.last_path,
@@ -432,6 +584,27 @@ class Workspace:
                     pass
         except OSError:
             pass
+
+    def index_stats(self) -> dict:
+        """Tamanho e idade do índice persistido (sem atualizá-lo)."""
+        if not self.index_path.exists():
+            return {"index_files": 0, "index_chunks": 0, "index_bytes": 0, "index_age_seconds": None}
+        store = IndexStore(self.index_path, FokusRAG().chunk_tokens)
+        try:
+            store.open(allow_reset=False)
+            st = store.stats()
+            if store.get_meta("fingerprint") != store.fingerprint:
+                st["index_stale"] = True  # será refeito no próximo ask
+        except (sqlite3.Error, OSError):
+            return {"index_error": "índice ilegível; será refeito no próximo ask"}
+        finally:
+            store.close()
+        ref = st.pop("index_updated_at", None) or st.get("index_built_at")
+        st["index_age_seconds"] = round(time.time() - ref) if ref else None
+        for k in ("index_built_at",):
+            if st.get(k):
+                st[k] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st[k]))
+        return st
 
     def last_result(self) -> RetrievalResult:
         path = self.last_path

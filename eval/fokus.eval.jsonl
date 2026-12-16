@@ -1,0 +1,4 @@
+{"query": "idempotência de empresas", "relevant": ["apps/cloud/app/Http/Middleware/RejectCompanyIdempotencyEndpoints.php", "apps/cloud/docs/03-architecture/backoffice-company-idempotency-proposal.md"]}
+{"query": "onde está o deploy do law", "relevant": ["apps/law/README_DEPLOYMENT.md", ".github/workflows/law-deploy.yml"]}
+{"query": "sessão de suporte da plataforma no law", "relevant": ["docs/adr/0003-sessao-de-suporte-da-plataforma-no-law.md"]}
+{"query": "regras de branches e limpeza do ambiente", "relevant": ["AGENTS.md"]}

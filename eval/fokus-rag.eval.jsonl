@@ -1,0 +1,16 @@
+{"query": "como os documentos são divididos em trechos", "relevant": ["src/fokus_rag/chunking.py"]}
+{"query": "onde fica a pontuação BM25", "relevant": ["src/fokus_rag/retrieval.py"]}
+{"query": "como o orçamento de tokens descarta trechos redundantes", "relevant": ["src/fokus_rag/budget.py"]}
+{"query": "cache LRU de consultas", "relevant": ["src/fokus_rag/cache.py"]}
+{"query": "como é estimada a quantidade de tokens", "relevant": ["src/fokus_rag/tokens.py"]}
+{"query": "trava entre processos e escrita atômica", "relevant": ["src/fokus_rag/fsutil.py"]}
+{"query": "memória de soluções resolvidas", "relevant": ["src/fokus_rag/learning.py"]}
+{"query": "prior por trecho atrelado ao hash do conteúdo", "relevant": ["src/fokus_rag/learning.py"]}
+{"query": "quais arquivos com aparência de segredo são ignorados", "relevant": ["src/fokus_rag/workspace.py"]}
+{"query": "como o .gitignore do projeto é respeitado", "relevant": ["src/fokus_rag/workspace.py"]}
+{"query": "argumentos da linha de comando feedback", "relevant": ["src/fokus_rag/cli.py"]}
+{"query": "onde o estado de projetos privados é ignorado pelo git", "relevant": [".gitignore"]}
+{"query": "montagem do prompt com o contexto recuperado", "relevant": ["src/fokus_rag/pipeline.py"]}
+{"query": "como instalar e rodar os testes", "relevant": ["README.md", "pyproject.toml"]}
+{"query": "avaliação com e sem aprendizado", "relevant": ["src/fokus_rag/evaluation.py"]}
+{"query": "licença do projeto", "relevant": ["LICENSE", "README.md"]}

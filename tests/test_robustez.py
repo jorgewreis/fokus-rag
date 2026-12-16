@@ -220,7 +220,7 @@ def test_gitignore_symlinks_and_secret_files_are_skipped(tmp_path):
                 "service-account-prod.json", "deploy.pem.bak.txt"]:
         assert bad not in found, bad
     built = Workspace(proj).build()
-    docs = {c.doc_id for c in built.index.chunks}
+    docs = {c.doc_id for c in built.indexed_chunks()}
     assert "ok.md" in docs
     assert not ({"chave.md", "aws.txt", "jwt.md"} & docs)
 
@@ -294,7 +294,7 @@ def test_latin1_files_keep_accents(tmp_path):
     proj = make_project(tmp_path / "p")
     (proj / "latin.txt").write_bytes("configuração avançada da aplicação".encode("latin-1"))
     rag = Workspace(proj).build()
-    text = " ".join(c.text for c in rag.index.chunks if c.doc_id == "latin.txt")
+    text = " ".join(c.text for c in rag.indexed_chunks() if c.doc_id == "latin.txt")
     assert "configuração avançada" in text
 
 
