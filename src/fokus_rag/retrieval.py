@@ -29,7 +29,8 @@ def tokenize(text: str) -> list[str]:
     `getUserById` -> getuserbyid, get, user, by, id; `reject_company` -> reject_company, reject, company.
     """
     out: list[str] = []
-    for raw in _WORD.findall(text):
+    # NFC antes de separar palavras: em NFD, o acento combinante cortaria a palavra
+    for raw in _WORD.findall(unicodedata.normalize("NFC", text)):
         pieces = [p for part in raw.split("_") for p in _CAMEL_BOUNDARY.split(part) if p]
         whole = _strip_accents(raw.lower())
         if len(pieces) > 1:

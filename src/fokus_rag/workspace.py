@@ -330,8 +330,11 @@ class Workspace:
     def _iter_files(self, base: Path):
         if base.is_symlink():
             return
+        if base.exists() and not base.is_dir() and not base.is_file():
+            return
         if base.is_file():
             yield base
+            return
             return
         for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
             dirnames[:] = [
@@ -342,6 +345,8 @@ class Workspace:
                 p = Path(dirpath) / name
                 if p.is_symlink():
                     continue
+                if not p.is_file():
+                    continue  # pipes, sockets e dispositivos bloqueariam a leitura
                 yield p
 
     def _scan(self) -> dict[str, Path]:

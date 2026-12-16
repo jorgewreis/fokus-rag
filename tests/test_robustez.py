@@ -330,3 +330,27 @@ def test_workspace_root_inside_git_subdirectory(tmp_path):
     subprocess.run(["git", "init", "-q", str(repo)], check=True, env=GIT_ENV)
     found = set(Workspace(app)._scan())
     assert found == {"README.md"}
+
+
+def test_decomposed_unicode_matches_composed_query():
+    import unicodedata
+    from fokus_rag.retrieval import tokenize
+    nfd = unicodedata.normalize("NFD", "configuração avançada")
+    assert tokenize(nfd) == tokenize("configuração avançada") == ["configuracao", "avancada"]
+
+
+
+def test_fifo_is_not_indexed(tmp_path):
+    if not hasattr(os, "mkfifo"):
+        pytest.skip("FIFO indisponível neste sistema")
+    proj = make_project(tmp_path / "nogit")
+    os.mkfifo(proj / "events.txt")
+    code = (
+        "import sys; sys.path.insert(0, %r)\n"
+        "from fokus_rag.workspace import Workspace\n"
+        "print(sorted(Workspace(%r)._scan()))\n"
+    ) % (SRC, str(proj))
+    e = {k: v for k, v in os.environ.items() if not k.startswith("FOKUS_")}
+    e["FOKUS_DIR"] = str(tmp_path / "estado")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=20, env=e)
+    assert "README.md" in out.stdout and "events.txt" not in out.stdout
