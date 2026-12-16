@@ -37,23 +37,34 @@ class BM25Index:
             self._len.append(len(terms))
             self._df.update(tf.keys())
 
-    def search(self, query: str, top_k: int = 10) -> list[tuple[Chunk, float]]:
+    def search(
+        self,
+        query: str,
+        top_k: int = 10,
+        extra_terms: dict[str, float] | None = None,
+        priors: dict[str, float] | None = None,
+    ) -> list[tuple[Chunk, float]]:
+        """BM25 com termos extras ponderados (vocabulário aprendido) e prior por trecho."""
         if not self.chunks:
             return []
         n = len(self.chunks)
         avg_len = (sum(self._len) / n) or 1.0
-        q_terms = set(tokenize(query))
+        weights = {t: 1.0 for t in set(tokenize(query))}
+        for term, w in (extra_terms or {}).items():
+            weights.setdefault(term, w)
         scored: list[tuple[Chunk, float]] = []
         for i, chunk in enumerate(self.chunks):
             score = 0.0
-            for term in q_terms:
+            for term, weight in weights.items():
                 f = self._tf[i].get(term, 0)
                 if not f:
                     continue
                 idf = math.log(1 + (n - self._df[term] + 0.5) / (self._df[term] + 0.5))
                 denom = f + self.k1 * (1 - self.b + self.b * self._len[i] / avg_len)
-                score += idf * f * (self.k1 + 1) / denom
+                score += weight * idf * f * (self.k1 + 1) / denom
             if score > 0:
+                if priors:
+                    score *= priors.get(chunk.id, 1.0)
                 scored.append((chunk, score))
         scored.sort(key=lambda item: item[1], reverse=True)
         return scored[:top_k]

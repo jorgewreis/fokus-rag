@@ -23,6 +23,23 @@ print(f"Economia de tokens: {resultado.savings_ratio:.0%}")
 prompt = resultado.prompt()  # enviar ao modelo de linguagem de sua escolha
 ```
 
+## Aprendizado contínuo (versão 0.2)
+
+O `fokus-rag` não é uma rede neural treinada, mas uma camada adaptativa que se aperfeiçoa com o uso, a partir de quatro sinais persistidos em `.fokus/store.json` (arquivo pequeno, legível e versionável). O primeiro é o *prior* por trecho: trechos declarados úteis ascendem no ranking e os irrelevantes descem, de modo limitado a um fator entre 0,5 e 1,5. O segundo são as associações de vocabulário: termos da consulta passam a ser vinculados aos termos dos trechos úteis, corrigindo o descompasso entre a linguagem da pergunta e a do documento. O terceiro é a memória de soluções: problemas já resolvidos são devolvidos de imediato, sem nova recuperação, o que representa a maior economia possível. O quarto é a escala de orçamento: o feedback "insuficiente" amplia o contexto e o feedback "excessivo" o reduz, convergindo para o menor contexto que resolve a tarefa.
+
+## CLI
+
+```bash
+fokus index                       # indexa o projeto (incremental; detecta arquivos alterados)
+fokus ask "pergunta" --budget 800 # devolve o contexto mínimo e a economia obtida
+fokus feedback --all-useful       # ou --useful ids --irrelevant ids --insufficient --excessive
+fokus solved "problema" --answer "solução verificada"
+fokus stats                       # resume o que já foi aprendido
+fokus eval casos.jsonl            # compara acerto e tokens, sem e com aprendizado
+```
+
+O arquivo de casos contém uma linha JSON por caso, por exemplo `{"query": "...", "relevant": ["src/modulo.py"]}`. Defina `FOKUS_DIR` para centralizar o estado aprendido fora do projeto.
+
 ## Desenvolvimento
 
 ```bash
@@ -32,7 +49,7 @@ pytest
 
 ## Roteiro
 
-A evolução prevista inclui recuperação híbrida com *embeddings* e *reranking*, compressão extrativa e abstrativa dos trechos selecionados, contagem exata de tokens por *tokenizer* do provedor, roteamento de consultas por complexidade (modelo menor para tarefas simples), memória de tarefas e de soluções já resolvidas para reaproveitamento, e uma bateria de avaliação que mensure simultaneamente a economia de tokens e a fidelidade das respostas.
+A evolução prevista inclui recuperação híbrida com *embeddings* e *reranking*, compressão extrativa e abstrativa dos trechos selecionados, contagem exata de tokens por *tokenizer* do provedor, roteamento de consultas por complexidade (modelo menor para tarefas simples), compartilhamento do aprendizado entre projetos e uma bateria de avaliação ampliada que mensure a fidelidade das respostas, e não apenas a recuperação.
 
 ## Licença
 

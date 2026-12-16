@@ -10,6 +10,9 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
 
+[project.scripts]
+fokus = "fokus_rag.cli:main"
+
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 
