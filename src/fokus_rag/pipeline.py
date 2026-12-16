@@ -73,13 +73,13 @@ class FokusRAG:
         if cached is not None:
             return RetrievalResult(**{**cached.__dict__, "query": query, "from_cache": True})
 
-        priors = {c.id: self.store.prior(c.id) for c in self.index.chunks}
+        priors = {c.id: self.store.prior(c.id, c.text) for c in self.index.chunks}
         scored = self.index.search(
             query, top_k=top_k, extra_terms=self.store.expansion(query), priors=priors
         )
         chunks = pack(scored, budget)
         context = "\n\n".join(f"[{c.id}]\n{c.text}" for c in chunks)
-        self.store.mark_shown([c.id for c in chunks])
+        self.store.mark_shown([(c.id, c.text) for c in chunks])
         result = RetrievalResult(
             query=query,
             chunks=chunks,
@@ -104,7 +104,7 @@ class FokusRAG:
         self.store.record_feedback(
             result.query,
             useful={cid: by_id[cid] for cid in (useful or []) if cid in by_id},
-            irrelevant=[cid for cid in (irrelevant or []) if cid in by_id],
+            irrelevant={cid: by_id[cid] for cid in (irrelevant or []) if cid in by_id},
             insufficient=insufficient,
             excessive=excessive,
         )

@@ -38,7 +38,11 @@ fokus stats                       # resume o que já foi aprendido
 fokus eval casos.jsonl            # compara acerto e tokens, sem e com aprendizado
 ```
 
-O arquivo de casos contém uma linha JSON por caso, por exemplo `{"query": "...", "relevant": ["src/modulo.py"]}`. Defina `FOKUS_DIR` para centralizar o estado aprendido fora do projeto.
+O arquivo de casos contém uma linha JSON por caso, por exemplo `{"query": "...", "relevant": ["src/modulo.py"]}`.
+
+## Estado aprendido
+
+O estado fica em `$FOKUS_DIR/store.json` (padrão: `.fokus/store.json` no projeto). Ele contém apenas estatísticas, termos associados e soluções memorizadas, nunca o corpus, e cada prior de trecho é atrelado ao hash do conteúdo, de modo que não vale para texto já alterado. Para projetos públicos, e para manter o aprendizado entre sessões e máquinas, este repositório (privado) guarda o estado em `state/<projeto>/` (hoje `state/fokus` e `state/personal-jarvis`). Uso: `FOKUS_DIR=<clone-do-fokus-rag>/state/fokus fokus ask "..."` na raiz do projeto e, ao final, commit e push de `state/`. Arquivos com aparência de segredo (`.env*`, chaves, tokens, cofres, senhas) nunca são indexados.
 
 ## Desenvolvimento
 

@@ -20,7 +20,6 @@ def evaluate(ws: Workspace, cases: list[dict], learned: bool, budget: int = 800)
     if learned:
         store.data = copy.deepcopy(ws.store.data)
     store.data["solutions"] = []  # mede a recuperação, não o atalho das soluções
-    ws.sync()
     ws.store, original = store, ws.store
     try:
         rag = ws.build()

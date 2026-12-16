@@ -11,6 +11,7 @@ O estado aprendido é um JSON pequeno e versionável. Quatro sinais são mantido
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
@@ -56,25 +57,32 @@ class LearningStore:
             json.dump(self.data, fh, ensure_ascii=False, indent=1, sort_keys=True)
         os.replace(tmp, self.path)
 
-    # ---- 1. prior por trecho ----
-    def prior(self, chunk_id: str) -> float:
-        stats = self.data["chunks"].get(chunk_id)
-        if not stats:
+    # ---- 1. prior por trecho (atrelado ao conteúdo) ----
+    @staticmethod
+    def _hash(text: str) -> str:
+        return hashlib.md5(text.encode("utf-8")).hexdigest()[:8]
+
+    def _entry(self, chunk_id: str, text: str) -> dict:
+        """Estatísticas do trecho; zeradas se o conteúdo mudou desde o último julgamento."""
+        h = self._hash(text)
+        s = self.data["chunks"].get(chunk_id)
+        if not s or s.get("h") != h:
+            s = {"h": h, "shown": 0, "useful": 0, "bad": 0}
+            self.data["chunks"][chunk_id] = s
+        return s
+
+    def prior(self, chunk_id: str, text: str) -> float:
+        s = self.data["chunks"].get(chunk_id)
+        if not s or s.get("h") != self._hash(text):
             return 1.0
-        judged = stats["useful"] + stats["bad"]
+        judged = s["useful"] + s["bad"]
         if not judged:
             return 1.0
-        return min(1.5, max(0.5, 2 * (stats["useful"] + 1) / (judged + 2)))
+        return min(1.5, max(0.5, 2 * (s["useful"] + 1) / (judged + 2)))
 
-    def mark_shown(self, chunk_ids: list[str]) -> None:
-        for cid in chunk_ids:
-            s = self.data["chunks"].setdefault(cid, {"shown": 0, "useful": 0, "bad": 0})
-            s["shown"] += 1
-
-    def forget_doc(self, doc_id: str) -> None:
-        prefix = f"{doc_id}#"
-        for cid in [c for c in self.data["chunks"] if c.startswith(prefix)]:
-            del self.data["chunks"][cid]
+    def mark_shown(self, chunks: list[tuple[str, str]]) -> None:
+        for cid, text in chunks:
+            self._entry(cid, text)["shown"] += 1
 
     # ---- 2. vocabulário ----
     def expansion(self, query: str) -> dict[str, float]:
@@ -132,18 +140,16 @@ class LearningStore:
         self,
         query: str,
         useful: dict[str, str],
-        irrelevant: list[str],
+        irrelevant: dict[str, str] | list[str],
         insufficient: bool = False,
         excessive: bool = False,
     ) -> None:
-        """`useful` mapeia id do trecho -> texto, para aprender vocabulário."""
+        """`useful` e `irrelevant` mapeiam id do trecho -> texto (vocabulário e hash do conteúdo)."""
         for cid, text in useful.items():
-            s = self.data["chunks"].setdefault(cid, {"shown": 0, "useful": 0, "bad": 0})
-            s["useful"] += 1
+            self._entry(cid, text)["useful"] += 1
             self._learn_vocab(query, text)
-        for cid in irrelevant:
-            s = self.data["chunks"].setdefault(cid, {"shown": 0, "useful": 0, "bad": 0})
-            s["bad"] += 1
+        for cid, text in (irrelevant.items() if isinstance(irrelevant, dict) else []):
+            self._entry(cid, text)["bad"] += 1
         scale = self.budget_scale
         if insufficient:
             scale *= 1.25

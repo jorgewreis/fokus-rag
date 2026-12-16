@@ -47,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     ws = Workspace(args.root)
 
     if args.cmd == "index":
-        print(json.dumps(ws.sync(args.paths or None)))
+        print(json.dumps(ws.index(args.paths or None)))
     elif args.cmd == "ask":
         r = ws.ask(args.query, args.budget)
         if args.json:
