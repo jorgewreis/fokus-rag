@@ -95,7 +95,7 @@ class FokusRAG:
             )
         chunks = pack(scored, budget)
         context = "\n\n".join(
-            f"[{c.id}{", " + c.lines if c.lines else ""}]\n{c.text}" for c in chunks
+            f"[{c.id}{', ' + c.lines if c.lines else ''}]\n{c.text}" for c in chunks
         )
         self.store.mark_shown([(c.id, c.text) for c in chunks])
         result = RetrievalResult(
