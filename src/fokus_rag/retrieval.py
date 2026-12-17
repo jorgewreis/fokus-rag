@@ -10,6 +10,7 @@ from collections import Counter
 from pathlib import PurePosixPath
 
 from .chunking import Chunk
+from .roles import file_role, role_weights, translate_terms
 
 _STOPWORDS = frozenset(
     "a o as os um uma uns umas de do da dos das em no na nos nas por para com sem e ou que "
@@ -134,7 +135,10 @@ class BM25Index:
             return []
         n = len(self.chunks)
         avg_len = (sum(self._len) / n) or 1.0
-        weights = {t: 1.0 for t in set(tokenize(query))}
+        q_terms = set(tokenize(query))
+        weights = {t: 1.0 for t in q_terms}
+        for term, w in translate_terms(q_terms).items():
+            weights.setdefault(term, w)
         for term, w in (extra_terms or {}).items():
             weights.setdefault(term, w)
         post = self._postings()
@@ -147,19 +151,20 @@ class BM25Index:
             for i, f in plist:
                 denom = f + self.k1 * (1 - self.b + self.b * self._len[i] / avg_len)
                 scores[i] = scores.get(i, 0.0) + weight * idf * f * (self.k1 + 1) / denom
-        q_terms = set(tokenize(query))
+        boost_terms = q_terms | set(translate_terms(q_terms))
+        roles = role_weights(q_terms)
         # candidatos por caminho/nome mesmo sem termo no conteúdo
         if q_terms and (self.path_boost or self.symbol_boost):
             for i, chunk in enumerate(self.chunks):
-                if i not in scores and (self._path[i] & q_terms or self._sym[i] & q_terms):
+                if i not in scores and (self._path[i] & boost_terms or self._sym[i] & boost_terms):
                     scores[i] = 0.0
         scored: list[tuple[Chunk, float]] = []
         n_q = max(1, len(q_terms))
         for i, score in scores.items():
             if q_terms:
-                name_hit = len(self._name[i] & q_terms) / n_q
-                path_hit = len(self._path[i] & q_terms) / n_q
-                sym_hit = len(self._sym[i] & q_terms) / n_q
+                name_hit = len(self._name[i] & boost_terms) / n_q
+                path_hit = len(self._path[i] & boost_terms) / n_q
+                sym_hit = len(self._sym[i] & boost_terms) / n_q
                 factor = 1 + self.name_boost * name_hit + self.path_boost * path_hit + self.symbol_boost * sym_hit
                 if score == 0.0:
                     # só caminho/símbolo: pontuação pequena proporcional ao acerto
@@ -167,6 +172,7 @@ class BM25Index:
                 else:
                     score *= factor
             if score > 0:
+                score *= roles.get(file_role(self.chunks[i].doc_id), 1.0)
                 if priors:
                     score *= priors.get(self.chunks[i].id, 1.0)
                 scored.append((self.chunks[i], score))

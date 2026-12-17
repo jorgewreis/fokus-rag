@@ -65,7 +65,7 @@ class FokusRAG:
         self.cache = LRUCache(self.cache.max_items)  # novo conteúdo invalida respostas antigas
         return len(chunks)
 
-    def retrieve(self, query: str, budget_tokens: int = 800, top_k: int = 12) -> RetrievalResult:
+    def retrieve(self, query: str, budget_tokens: int = 800, top_k: int = 40) -> RetrievalResult:
         known = self.store.find_solution(query)
         if known:
             return RetrievalResult(

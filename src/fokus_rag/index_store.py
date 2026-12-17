@@ -21,8 +21,10 @@ import time
 from pathlib import Path
 
 from . import chunking, retrieval, workspace as workspace_mod
+from .roles import file_role, role_weights, translate_terms
+from . import roles
 
-INDEX_FORMAT = 2
+INDEX_FORMAT = 3
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -59,7 +61,7 @@ def fingerprint(chunk_tokens: int) -> str:
         "format": INDEX_FORMAT,
         "version": __version__,
         "chunk_tokens": chunk_tokens,
-        "code": _module_digest(chunking, retrieval, workspace_mod),
+        "code": _module_digest(chunking, retrieval, roles, workspace_mod),
     }
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
 
@@ -252,7 +254,10 @@ class SqliteBM25:
         if not self.n:
             return []
         n = self.n
-        weights = {t: 1.0 for t in set(tokenize(query))}
+        q_terms = set(tokenize(query))
+        weights = {t: 1.0 for t in q_terms}
+        for term, w in translate_terms(q_terms).items():
+            weights.setdefault(term, w)
         for term, w in (extra_terms or {}).items():
             weights.setdefault(term, w)
         scores: dict[int, float] = {}
@@ -265,24 +270,25 @@ class SqliteBM25:
             for cid, f in plist:
                 denom = f + self.k1 * (1 - self.b + self.b * self.rows[cid][6] / self.avg_len)
                 scores[cid] = scores.get(cid, 0.0) + weight * idf * f * (self.k1 + 1) / denom
-        q_terms = set(tokenize(query))
+        boost_terms = q_terms | set(translate_terms(q_terms))
+        roles = role_weights(q_terms)
         sym_hits: dict[int, set[str]] = {}
         if q_terms:
-            for term in q_terms:
+            for term in boost_terms:
                 for (cid,) in self.con.execute("SELECT chunk FROM spost WHERE term = ?", (term,)):
                     sym_hits.setdefault(cid, set()).add(term)
             for cid, r in self.rows.items():
                 if cid in scores:
                     continue
-                if cid in sym_hits or (set(json.loads(r[7])) & q_terms):
+                if cid in sym_hits or (set(json.loads(r[7])) & boost_terms):
                     scores[cid] = 0.0
         scored = []
         n_q = max(1, len(q_terms))
         for cid, score in scores.items():
             r = self.rows[cid]
             if q_terms:
-                name_hit = len(set(json.loads(r[8])) & q_terms) / n_q
-                path_hit = len(set(json.loads(r[7])) & q_terms) / n_q
+                name_hit = len(set(json.loads(r[8])) & boost_terms) / n_q
+                path_hit = len(set(json.loads(r[7])) & boost_terms) / n_q
                 sym_hit = len(sym_hits.get(cid, ())) / n_q
                 if score == 0.0:
                     score = 0.5 * (self.name_boost * name_hit + self.path_boost * path_hit
@@ -290,6 +296,7 @@ class SqliteBM25:
                 else:
                     score *= 1 + self.name_boost * name_hit + self.path_boost * path_hit + self.symbol_boost * sym_hit
             if score > 0:
+                score *= roles.get(file_role(r[1]), 1.0)
                 chunk = self._chunk(cid)
                 if priors:
                     score *= priors(chunk)
