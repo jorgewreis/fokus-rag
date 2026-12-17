@@ -22,7 +22,7 @@ def _containment(a: set[str], b: set[str]) -> float:
 def pack(
     scored: list[tuple[Chunk, float]],
     budget_tokens: int,
-    min_score_ratio: float = 0.2,
+    min_score_ratio: float = 0.45,
     max_overlap: float = 0.6,
     max_containment: float = 0.9,
 ) -> list[Chunk]:

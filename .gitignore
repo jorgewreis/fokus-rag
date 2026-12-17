@@ -21,3 +21,4 @@ index.sqlite-shm
 index.json
 store.json.*.bak
 store.json.*.tmp
+session-hint.shown

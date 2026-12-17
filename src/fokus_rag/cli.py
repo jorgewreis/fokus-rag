@@ -12,6 +12,24 @@ from .fsutil import force_utf8_output
 from .workspace import Workspace, session_key
 
 
+def _session_hint_due(ws: Workspace) -> bool:
+    """Aviso de sessão: uma vez por diretório de estado, salvo FOKUS_SESSION_HINT=always|0."""
+    mode = os.environ.get("FOKUS_SESSION_HINT", "").strip().lower()
+    if mode in {"0", "never", "off", "false"}:
+        return False
+    if mode == "always":
+        return True
+    marker = ws.dir / "session-hint.shown"
+    if marker.exists():
+        return False
+    try:
+        ws.dir.mkdir(parents=True, exist_ok=True)
+        marker.touch()
+    except OSError:
+        pass
+    return True
+
+
 def _ids(value: str | None) -> list[str]:
     return [v.strip() for v in value.split(",") if v.strip()] if value else []
 
@@ -71,10 +89,12 @@ def main(argv: list[str] | None = None) -> int:
             print(r.context or "(nenhum trecho relevante encontrado)")
             print(f"\n-- fokus: {r.context_tokens} tokens, {r.savings_ratio:.0%} a menos que o corpus; "
                   f"ids: {', '.join(c.id for c in r.chunks)}", file=sys.stderr)
-        if not os.environ.get("FOKUS_SESSION", "").strip():
+        if not os.environ.get("FOKUS_SESSION", "").strip() and _session_hint_due(ws):
             print(
                 f"-- fokus: sessão '{ws.session}' derivada do processo pai; se o `fokus feedback` rodar "
-                "a partir de outro processo pai, defina FOKUS_SESSION=<id> igual no ask e no feedback",
+                "a partir de outro processo pai, defina FOKUS_SESSION=<id> igual no ask e no feedback "
+                "(este aviso aparece uma vez por diretório de estado; FOKUS_SESSION_HINT=always repete, "
+                "FOKUS_SESSION_HINT=0 desliga)",
                 file=sys.stderr,
             )
     elif args.cmd == "feedback":

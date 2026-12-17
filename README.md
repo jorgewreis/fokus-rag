@@ -70,6 +70,9 @@ O índice contém o texto dos trechos do projeto, por isso segue as mesmas regra
 - Reforço quando os termos da pergunta aparecem no caminho, no nome do arquivo ou em nomes de funções, classes, interfaces etc. definidos no trecho. Um trecho cujo caminho ou símbolo casa com a pergunta pode entrar mesmo sem o termo no conteúdo.
 - Normalização leve: minúsculas, remoção de acentos e, para plurais em português/inglês, a forma sem o "s" final é acrescentada como termo extra (a forma original é mantida).
 - Trechos quase idênticos ou contidos em outro trecho já escolhido são descartados no empacotamento.
+- Peso por papel do arquivo: testes, documentação (README, CHANGELOG, `docs/`, `*.md`), visões/templates (`*.blade.php`, `views/`, `templates/`) e dados (migrações, dumps, catálogos, fixtures, `*.json`/`*.sql`) recebem multiplicador menor que o código de implementação, para que a implementação apareça antes. Se a pergunta pede explicitamente esse papel (por exemplo "teste", "README", "deploy", "blade", "migração"), o peso volta ao normal (`roles.py`).
+- Equivalências PT<->EN do domínio de desenvolvimento: termos da pergunta acrescentam o equivalente no outro idioma com peso menor (por exemplo autenticação/auth, usuário/user, senha/password, limite/limit, convite/invite, sigilo/secrecy). O mapa é pequeno, fixo e offline.
+- Corte por pontuação dentro do orçamento: o `--budget` continua sendo o teto, mas trechos com pontuação abaixo de 45% da melhor são descartados, para não completar o orçamento com trechos pouco relacionados. Trechos de pontuação próxima, comuns em perguntas que envolvem vários arquivos, são mantidos.
 - Cada trecho devolvido traz o intervalo de linhas do arquivo, por exemplo `[src/app.py#3, L40-58]`; no `--json`, o campo `ranges` traz os intervalos por id. Os ids usados no `feedback` continuam no formato `arquivo#trecho`.
 - Arquivos `*.eval.jsonl` (casos de avaliação) não são indexados, porque contêm as próprias perguntas e distorceriam o resultado.
 
@@ -81,7 +84,7 @@ Casos disponíveis em `eval/`: `fokus-rag.eval.jsonl` (16 perguntas sobre este r
 
 ## Sessão do feedback
 
-Sem `FOKUS_SESSION`, a última consulta é associada ao processo pai. Se o `fokus ask` e o `fokus feedback` forem executados por processos diferentes (por exemplo, shells distintos), o feedback não encontra a consulta. Por isso, nesse caso, o `fokus ask` imprime em stderr um lembrete para definir `FOKUS_SESSION=<id>` igual nos dois comandos.
+Sem `FOKUS_SESSION`, a última consulta é associada ao processo pai. Se o `fokus ask` e o `fokus feedback` forem executados por processos diferentes (por exemplo, shells distintos), o feedback não encontra a consulta. Por isso, nesse caso, o `fokus ask` imprime em stderr um lembrete para definir `FOKUS_SESSION=<id>` igual nos dois comandos. O lembrete aparece uma vez por diretório de estado (marcador `session-hint.shown`); `FOKUS_SESSION_HINT=always` repete o aviso e `FOKUS_SESSION_HINT=0` o desliga.
 
 ## Busca híbrida
 
